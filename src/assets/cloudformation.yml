@@ -27,6 +27,11 @@ Resources:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: !Join ["", [liztoff.com, !Ref StackNameSuffix]]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
   LizToffComBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -42,7 +47,10 @@ Resources:
               - !Join ["", [!GetAtt LizToffComBucket.Arn, "/*"]]
               - !GetAtt LizToffComBucket.Arn
             Principal:
-              CanonicalUser: !GetAtt CloudFrontOriginAccessIdentity.S3CanonicalUserId
+              Service: cloudfront.amazonaws.com
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}"
 
   # Deployment
   S3UploadLambdaLayer:
@@ -138,12 +146,9 @@ Resources:
         Origins:
           - DomainName: !GetAtt LizToffComBucket.DomainName
             Id: S3
+            OriginAccessControlId: !GetAtt CloudFrontOriginAccessControl.Id
             S3OriginConfig:
-              OriginAccessIdentity:
-                !Join [
-                  "",
-                  ["origin-access-identity/cloudfront/", !Ref CloudFrontOriginAccessIdentity],
-                ]
+              OriginAccessIdentity: ""
         Enabled: true
         DefaultRootObject: "index.html"
         CustomErrorResponses:
@@ -164,11 +169,14 @@ Resources:
           AcmCertificateArn: !Ref LizToffComCertificate
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
-  CloudFrontOriginAccessIdentity:
-    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+  CloudFrontOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
     Properties:
-      CloudFrontOriginAccessIdentityConfig:
-        Comment: liztoff.com
+      OriginAccessControlConfig:
+        Name: liztoff.com
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
 
   # Certificate
   LizToffComCertificate:
