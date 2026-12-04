@@ -295,3 +295,62 @@ Resources:
       TTL: 300
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
+  DnssecKmsKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Route 53 DNSSEC KSK for liztoff.com
+      KeySpec: ECC_NIST_P256
+      KeyUsage: SIGN_VERIFY
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: kms:*
+            Resource: "*"
+          - Sid: Allow Route 53 DNSSEC
+            Effect: Allow
+            Principal:
+              Service: dnssec-route53.amazonaws.com
+            Action:
+              - kms:DescribeKey
+              - kms:GetPublicKey
+              - kms:Sign
+            Resource: "*"
+          - Sid: Allow Route 53 DNSSEC grants
+            Effect: Allow
+            Principal:
+              Service: dnssec-route53.amazonaws.com
+            Action: kms:CreateGrant
+            Resource: "*"
+            Condition:
+              Bool:
+                kms:GrantIsForAWSResource: "true"
+          - Sid: Allow Deploy Role DNSSEC
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:role/liztoff.com-deploy"
+            Action:
+              - kms:DescribeKey
+              - kms:GetPublicKey
+              - kms:Sign
+            Resource: "*"
+  DnssecKmsKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/dnssec-liztoff-com
+      TargetKeyId: !Ref DnssecKmsKey
+  DnssecKeySigningKey:
+    Type: AWS::Route53::KeySigningKey
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
+      Name: dnssec_ksk
+      Status: ACTIVE
+  Dnssec:
+    Type: AWS::Route53::DNSSEC
+    DependsOn: DnssecKeySigningKey
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
