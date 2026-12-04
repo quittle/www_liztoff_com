@@ -60,6 +60,9 @@ Resources:
   S3UploadLambda:
     Type: AWS::Serverless::Function
     Properties:
+      Description: Uploads liztoff.com website files to S3 for deployment.
+      Tags:
+        Name: liztoff.com
       Layers: [!Ref S3UploadLambdaLayer]
       CodeUri: "../../dist"
       Handler: s3-upload-custom-resource.handler
@@ -79,6 +82,10 @@ Resources:
   Api:
     Type: AWS::Serverless::Api
     Properties:
+      Name: liztoff.com API
+      Description: API for the liztoff.com website contact form.
+      Tags:
+        Name: liztoff.com
       StageName: Prod
       Domain:
         CertificateArn: !Ref LizToffComCertificate
@@ -90,6 +97,9 @@ Resources:
   ContactLambda:
     Type: AWS::Serverless::Function
     Properties:
+      Description: Handles contact form submissions for the liztoff.com website.
+      Tags:
+        Name: liztoff.com
       CodeUri: "../../dist-contact"
       Handler: index.handler
       FunctionName: !Join ["", [LizToffContactLambda, !Ref StackNameSuffix]]
@@ -106,6 +116,10 @@ Resources:
   ContactLambdaRole:
     Type: AWS::IAM::Role
     Properties:
+      Description: Execution role for the liztoff.com website contact Lambda.
+      Tags:
+        - Key: Name
+          Value: liztoff.com
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -129,7 +143,7 @@ Resources:
               - Action: ses:SendEmail
                 Effect: Allow
                 Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/liztoff.com
-          PolicyName: lambda
+          PolicyName: ContactLambdaPolicy
   ContactLambdaLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -142,7 +156,11 @@ Resources:
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
+      Tags:
+        - Key: Name
+          Value: liztoff.com
       DistributionConfig:
+        Comment: liztoff.com website
         Origins:
           - DomainName: !GetAtt LizToffComBucket.DomainName
             Id: S3
@@ -174,6 +192,7 @@ Resources:
     Properties:
       OriginAccessControlConfig:
         Name: liztoff.com
+        Description: liztoff.com website origin access control
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
