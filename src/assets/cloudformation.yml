@@ -285,3 +285,12 @@ Resources:
       TTL: 300
       ResourceRecords:
         - '"v=spf1 include:amazonses.com -all"'
+  DmarcRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Sub "_dmarc.${RootDomain}"
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
