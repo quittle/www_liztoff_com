@@ -82,10 +82,6 @@ Resources:
   Api:
     Type: AWS::Serverless::Api
     Properties:
-      Name: liztoff.com API
-      Description: API for the liztoff.com website contact form.
-      Tags:
-        Name: liztoff.com
       StageName: Prod
       Domain:
         CertificateArn: !Ref LizToffComCertificate
@@ -116,10 +112,6 @@ Resources:
   ContactLambdaRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Execution role for the liztoff.com website contact Lambda.
-      Tags:
-        - Key: Name
-          Value: liztoff.com
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -143,7 +135,7 @@ Resources:
               - Action: ses:SendEmail
                 Effect: Allow
                 Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/liztoff.com
-          PolicyName: ContactLambdaPolicy
+          PolicyName: lambda
   ContactLambdaLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
