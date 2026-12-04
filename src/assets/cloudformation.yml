@@ -231,6 +231,7 @@ Resources:
       TTL: 300
       ResourceRecords:
         - '"google-site-verification=-eT9e37VAGiHPNzGD2Gb6Icc3ouccCD4iL-exuGqoGs"'
+        - '"v=spf1 -all"'
   SesVerificationRecord:
     Type: AWS::Route53::RecordSet
     Properties:
