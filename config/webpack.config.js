@@ -57,7 +57,13 @@ module.exports = {
             },
         }),
         new CopyWebpackPlugin({
-            patterns: ["src/assets/.s3uploadconfig.json"],
+            patterns: [
+                {
+                    from: "src/assets/static",
+                    to: ".",
+                    globOptions: { dot: true },
+                },
+            ],
         }),
     ],
 

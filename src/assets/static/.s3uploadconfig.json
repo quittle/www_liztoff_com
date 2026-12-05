@@ -1,0 +1,38 @@
+{
+    "version": 2,
+    "files": {
+        "**/*.css": {
+            "contentType": "text/css"
+        },
+        "**/*.js": {
+            "contentType": "text/javascript"
+        },
+        "**/*.json": {
+            "contentType": "application/json"
+        },
+        "**/*.html": {
+            "contentType": "text/html"
+        },
+        "**/*.pdf": {
+            "contentType": "application/pdf"
+        },
+        "**/*.jpe?g": {
+            "contentType": "image/jpeg"
+        },
+        "**/*.png": {
+            "contentType": "image/png"
+        },
+        "**/*.svg": {
+            "contentType": "image/svg+xml"
+        },
+        "**/*.txt": {
+            "contentType": "text/plain"
+        },
+        "**/*": {
+            "cacheControl": "max-age=600"
+        }
+    },
+    "minimatch": {
+        "dot": true
+    }
+}

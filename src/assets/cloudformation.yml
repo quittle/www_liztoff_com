@@ -20,6 +20,9 @@ Parameters:
   ApiDomain:
     Type: String
     Default: "api.liztoff.com"
+  MtaStsDomain:
+    Type: String
+    Default: "mta-sts.liztoff.com"
 
 Resources:
   # Bucket
@@ -176,6 +179,7 @@ Resources:
         Aliases:
           - !Ref RootDomain
           - !Ref WwwDomain
+          - !Ref MtaStsDomain
         DefaultCacheBehavior:
           TargetOriginId: S3
           SmoothStreaming: false
@@ -232,6 +236,24 @@ Resources:
         # https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-aliastarget-1.html
         HostedZoneId: Z2FDTNDATAQYW2
         DNSName: !GetAtt CloudFrontDistribution.DomainName
+  MtaStsDomainName:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Ref MtaStsDomain
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !GetAtt CloudFrontDistribution.DomainName
+  MtaStsTxtRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Sub "_mta-sts.${RootDomain}"
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=STSv1; id=20261204174401"'
   SesInboundMxRecord:
     Type: AWS::Route53::RecordSet
     Properties:
