@@ -1,4 +1,4 @@
 version: STSv1
-mode: testing
+mode: enforce
 mx: inbound-smtp.us-east-1.amazonaws.com
 max_age: 86400
