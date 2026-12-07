@@ -253,7 +253,7 @@ Resources:
       Type: TXT
       TTL: 300
       ResourceRecords:
-        - '"v=STSv1; id=20261204174401"'
+        - '"v=STSv1; id=20261205215241"'
   SesInboundMxRecord:
     Type: AWS::Route53::RecordSet
     Properties:
