@@ -24,12 +24,27 @@ Parameters:
     Type: String
     Default: "mta-sts.liztoff.com"
 
+Metadata:
+  com.aws.cloudformation.Context:
+    arch: "Static site: CloudFront (OAC) -> private S3 bucket; the s3-upload Lambda syncs the built site into the bucket on deploy; API Gateway + Lambda handle the contact form; ACM certificate, Route 53 records (site, SES mail, DMARC, MTA-STS), and DNSSEC for liztoff.com"
+
 Resources:
   # Bucket
   LizToffComBucket:
     Type: AWS::S3::Bucket
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Private website bucket; only CloudFront (via OAC) can read it"
+        must:
+          - "Public access stays blocked; reads go through CloudFront only"
+        mutable: change-with-constraints
+        mutability:
+          BucketName: must-never-change
     Properties:
-      BucketName: !Join ["", [liztoff.com, !Ref StackNameSuffix]]
+      Tags:
+        - Key: Name
+          Value: liztoff.com
+      BucketName: !Sub "liztoff.com${StackNameSuffix}"
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -37,6 +52,12 @@ Resources:
         RestrictPublicBuckets: true
   LizToffComBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Allows only this site's CloudFront distribution to read the bucket"
+        mutable: change-with-constraints
+        mutability:
+          Bucket: must-never-change
     Properties:
       Bucket: !Ref LizToffComBucket
       PolicyDocument:
@@ -47,7 +68,7 @@ Resources:
               - s3:ListBucket
             Effect: Allow
             Resource:
-              - !Join ["", [!GetAtt LizToffComBucket.Arn, "/*"]]
+              - !Sub "${LizToffComBucket.Arn}/*"
               - !GetAtt LizToffComBucket.Arn
             Principal:
               Service: cloudfront.amazonaws.com
@@ -58,11 +79,21 @@ Resources:
   # Deployment
   S3UploadLambdaLayer:
     Type: AWS::Serverless::LayerVersion
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "s3-upload custom-resource layer used by S3UploadLambda"
+        mutable: change-with-constraints
+        mutability:
+          LayerName: must-never-change
     Properties:
       LayerName: liztoff-com-s3-upload
       ContentUri: ../../node_modules/s3-upload-custom-resource-lambda-layer/dist/layer.zip
   S3UploadLambda:
     Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Uploads the built site files to the website bucket during deploy"
+        mutable: change-with-constraints
     Properties:
       Description: Uploads liztoff.com website files to S3 for deployment.
       Tags:
@@ -78,6 +109,12 @@ Resources:
             BucketName: !Ref LizToffComBucket
   DeployWebsite:
     Type: Custom::UploadFilesToS3
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Custom resource that triggers the site upload on every deploy"
+        must:
+          - "ContentVersion must change on every deploy or files are not re-uploaded"
+        mutable: change-with-constraints
     Properties:
       ServiceToken: !GetAtt S3UploadLambda.Arn
       BucketName: !Ref LizToffComBucket
@@ -85,6 +122,10 @@ Resources:
 
   Api:
     Type: AWS::Serverless::Api
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "API Gateway fronting the contact form Lambda"
+        mutable: change-with-constraints
     Properties:
       Name: liztoff.com API
       Description: API for the liztoff.com website contact form.
@@ -100,13 +141,19 @@ Resources:
   # Contact Lambda
   ContactLambda:
     Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Handles contact form submissions for the liztoff.com website"
+        mutable: change-with-constraints
+        mutability:
+          FunctionName: must-never-change
     Properties:
       Description: Handles contact form submissions for the liztoff.com website.
       Tags:
         Name: liztoff.com
       CodeUri: "../../dist-contact"
       Handler: index.handler
-      FunctionName: !Join ["", [LizToffContactLambda, !Ref StackNameSuffix]]
+      FunctionName: !Sub "LizToffContactLambda${StackNameSuffix}"
       MemorySize: 128
       Role: !GetAtt ContactLambdaRole.Arn
       Runtime: nodejs26.x
@@ -119,6 +166,10 @@ Resources:
             RestApiId: !Ref Api
   ContactLambdaRole:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Execution role for the contact Lambda (logs and SES send)"
+        mutable: change-with-constraints
     Properties:
       Description: Execution role for the liztoff.com website contact Lambda.
       Tags:
@@ -143,22 +194,37 @@ Resources:
                 Effect: Allow
                 Resource: !Sub
                   - arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${lambdaFunctionName}:*
-                  - lambdaFunctionName: !Join ["", [LizToffContactLambda, !Ref StackNameSuffix]]
+                  - lambdaFunctionName: !Sub "LizToffContactLambda${StackNameSuffix}"
               - Action: ses:SendEmail
                 Effect: Allow
                 Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/liztoff.com
           PolicyName: ContactLambdaPolicy
   ContactLambdaLogGroup:
     Type: AWS::Logs::LogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "CloudWatch log group for the contact Lambda"
+        mutable: change-with-constraints
+        mutability:
+          LogGroupName: must-never-change
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
+      Tags:
+        - Key: Name
+          Value: liztoff.com
       LogGroupName: !Sub
         - /aws/lambda/${lambdaFunctionName}
-        - lambdaFunctionName: !Join ["", [LizToffContactLambda, !Ref StackNameSuffix]]
+        - lambdaFunctionName: !Sub "LizToffContactLambda${StackNameSuffix}"
       RetentionInDays: 90
 
   # CloudFront
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Serves liztoff.com, www.liztoff.com, and mta-sts.liztoff.com from the website bucket"
+        mutable: change-with-constraints
     Properties:
       Tags:
         - Key: Name
@@ -194,6 +260,10 @@ Resources:
           SslSupportMethod: sni-only
   CloudFrontOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Origin access control letting CloudFront read the private bucket"
+        mutable: change-with-constraints
     Properties:
       OriginAccessControlConfig:
         Name: liztoff.com
@@ -205,7 +275,18 @@ Resources:
   # Certificate
   LizToffComCertificate:
     Type: AWS::CertificateManager::Certificate
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "TLS certificate for liztoff.com and its subdomains"
+        mutable: change-with-constraints
+        mutability:
+          DomainName: must-never-change
+          SubjectAlternativeNames: must-never-change
+          DomainValidationOptions: must-never-change
     Properties:
+      Tags:
+        - Key: Name
+          Value: liztoff.com
       DomainName: liztoff.com
       SubjectAlternativeNames:
         - "*.liztoff.com"
@@ -217,6 +298,12 @@ Resources:
   # Domain
   LizToffComDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex alias record pointing liztoff.com at CloudFront"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
@@ -228,6 +315,12 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   WwwLizToffComDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing www.liztoff.com at CloudFront"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref WwwDomain
@@ -239,6 +332,12 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   MtaStsDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing mta-sts.liztoff.com at CloudFront for the MTA-STS policy"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref MtaStsDomain
@@ -248,98 +347,171 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   MtaStsTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MTA-STS TXT record for liztoff.com mail"
+        must:
+          - "The id value must change whenever the MTA-STS policy changes"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_mta-sts.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=STSv1; id=20261205215241"'
   SesInboundMxRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MX record routing liztoff.com inbound mail to SES"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 inbound-smtp.us-east-1.amazonaws.com
   ApexTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex TXT records: Google site verification and SPF hard fail"
+        must:
+          - "Existing TXT values must be preserved when editing this record set"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"google-site-verification=-eT9e37VAGiHPNzGD2Gb6Icc3ouccCD4iL-exuGqoGs"'
         - '"v=spf1 -all"'
   SesVerificationRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES domain verification TXT record"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_amazonses.${RootDomain}"
       Type: TXT
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - '"R22Du/Wi4mfj/0Rvwp9w/QU3+okcg864YeM3g6qYB6s="'
   SesDkimRecordGgc6:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME record"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "ggc6aznaaztmrlggminq6hznpbvg6ciz._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - ggc6aznaaztmrlggminq6hznpbvg6ciz.dkim.amazonses.com
   SesDkimRecordVgll:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME record"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "vgllacv437otdxtxvgkurbaaxzdpguaj._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - vgllacv437otdxtxvgkurbaaxzdpguaj.dkim.amazonses.com
   SesDkimRecordXq76:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME record"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "xq76fxmagr7bjj5goatqqze655f4nzvc._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - xq76fxmagr7bjj5goatqqze655f4nzvc.dkim.amazonses.com
   SesMailFromMxRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MX record for the SES custom MAIL FROM subdomain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "mail.${RootDomain}"
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 feedback-smtp.us-east-1.amazonses.com
   SesMailFromTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SPF TXT record for the SES custom MAIL FROM subdomain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "mail.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=spf1 include:amazonses.com -all"'
   DmarcRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "DMARC TXT record for liztoff.com mail"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_dmarc.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
   DnssecKmsKey:
     Type: AWS::KMS::Key
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "KMS key signing Route 53 DNSSEC for liztoff.com"
+        mutable: change-with-constraints
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
+      Tags:
+        - Key: Name
+          Value: liztoff.com
       Description: Route 53 DNSSEC KSK for liztoff.com
       KeySpec: ECC_NIST_P256
       KeyUsage: SIGN_VERIFY
@@ -381,11 +553,25 @@ Resources:
             Resource: "*"
   DnssecKmsKeyAlias:
     Type: AWS::KMS::Alias
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias for the DNSSEC KMS key"
+        mutable: change-with-constraints
+        mutability:
+          AliasName: must-never-change
     Properties:
       AliasName: alias/dnssec-liztoff-com
       TargetKeyId: !Ref DnssecKmsKey
   DnssecKeySigningKey:
     Type: AWS::Route53::KeySigningKey
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Route 53 key-signing key for liztoff.com DNSSEC"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          KeyManagementServiceArn: must-never-change
+          Name: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
@@ -393,6 +579,12 @@ Resources:
       Status: ACTIVE
   Dnssec:
     Type: AWS::Route53::DNSSEC
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Enables DNSSEC signing on the liztoff.com hosted zone"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     DependsOn: DnssecKeySigningKey
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
