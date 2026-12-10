@@ -7,10 +7,8 @@ const CssMinimizerWebpackPlugin = require("css-minimizer-webpack-plugin");
 const FaviconsWebpackPlugin = require("favicons-webpack-plugin");
 const { FONT_REGEX, IMAGE_REGEX, LARGE_ICONS, SASS_REGEX } = require("./webpack-utils");
 
-// Enable minification on HtmlWebpackPlugin plugin
-common.plugins.find(
-    (plugin) => plugin.constructor && plugin.constructor.name === "HtmlWebpackPlugin"
-).userOptions.minify = {
+// Enable minification on the HtmlWebpackPlugin plugins (one per page)
+const htmlMinify = {
     collapseWhitespace: true,
     conservativeCollapse: true,
     keepClosingSlash: true,
@@ -29,6 +27,11 @@ common.plugins.find(
     removeScriptTypeAttributes: true,
     sortAttributes: true,
 };
+common.plugins
+    .filter((plugin) => plugin.constructor && plugin.constructor.name === "HtmlWebpackPlugin")
+    .forEach((plugin) => {
+        plugin.userOptions.minify = htmlMinify;
+    });
 
 let config = merge(common, {
     mode: "production",
