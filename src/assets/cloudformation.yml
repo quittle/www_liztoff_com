@@ -26,7 +26,7 @@ Parameters:
 
 Metadata:
   com.aws.cloudformation.Context:
-    arch: "Static site: CloudFront (OAC) -> private S3 bucket; the s3-upload Lambda syncs the built site into the bucket on deploy; API Gateway + Lambda handle the contact form; ACM certificate, Route 53 records (site, SES mail, DMARC, MTA-STS), and DNSSEC for liztoff.com"
+    arch: "Static site: CloudFront -> S3 website endpoint (HTTP origin leg, public-read bucket); the s3-upload Lambda syncs the built site into the bucket on deploy; API Gateway + Lambda handle the contact form; ACM certificate, Route 53 records (site, SES mail, DMARC, MTA-STS), and DNSSEC for liztoff.com"
 
 Resources:
   # Bucket
@@ -34,9 +34,10 @@ Resources:
     Type: AWS::S3::Bucket
     Metadata:
       com.aws.cloudformation.Context:
-        why: "Private website bucket; only CloudFront (via OAC) can read it"
+        why: "Public website bucket served through the S3 website endpoint so directory URLs resolve to per-page index.html files"
         must:
-          - "Public access stays blocked; reads go through CloudFront only"
+          - "Bucket stays public-read: website hosting requires it and the content is a public website"
+          - "IndexDocument/ErrorDocument stay index.html so subpages serve 200 and unknown paths fall back to the SPA shell"
         mutable: change-with-constraints
         mutability:
           BucketName: must-never-change
@@ -45,16 +46,19 @@ Resources:
         - Key: Name
           Value: liztoff.com
       BucketName: !Sub "liztoff.com${StackNameSuffix}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
-        BlockPublicPolicy: true
+        BlockPublicPolicy: false
         IgnorePublicAcls: true
-        RestrictPublicBuckets: true
+        RestrictPublicBuckets: false
   LizToffComBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Metadata:
       com.aws.cloudformation.Context:
-        why: "Allows only this site's CloudFront distribution to read the bucket"
+        why: "Public read for S3 website hosting; writes stay restricted to the deploy role and upload Lambda"
         mutable: change-with-constraints
         mutability:
           Bucket: must-never-change
@@ -63,18 +67,10 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Action:
-              - s3:GetObject
-              - s3:ListBucket
+          - Action: s3:GetObject
             Effect: Allow
-            Resource:
-              - !Sub "${LizToffComBucket.Arn}/*"
-              - !GetAtt LizToffComBucket.Arn
-            Principal:
-              Service: cloudfront.amazonaws.com
-            Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}"
+            Resource: !Sub "${LizToffComBucket.Arn}/*"
+            Principal: "*"
 
   # Deployment
   S3UploadLambdaLayer:
@@ -232,17 +228,14 @@ Resources:
       DistributionConfig:
         Comment: liztoff.com website
         Origins:
-          - DomainName: !GetAtt LizToffComBucket.DomainName
+          - DomainName: !Sub "liztoff.com${StackNameSuffix}.s3-website-${AWS::Region}.amazonaws.com"
             Id: S3
-            OriginAccessControlId: !GetAtt CloudFrontOriginAccessControl.Id
-            S3OriginConfig:
-              OriginAccessIdentity: ""
+            CustomOriginConfig:
+              HTTPPort: 80
+              HTTPSPort: 443
+              OriginProtocolPolicy: http-only
         Enabled: true
         DefaultRootObject: "index.html"
-        CustomErrorResponses:
-          - ErrorCode: 404
-            ResponseCode: 404
-            ResponsePagePath: "/index.html"
         Aliases:
           - !Ref RootDomain
           - !Ref WwwDomain
@@ -258,20 +251,6 @@ Resources:
           AcmCertificateArn: !Ref LizToffComCertificate
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
-  CloudFrontOriginAccessControl:
-    Type: AWS::CloudFront::OriginAccessControl
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Origin access control letting CloudFront read the private bucket"
-        mutable: change-with-constraints
-    Properties:
-      OriginAccessControlConfig:
-        Name: liztoff.com
-        Description: liztoff.com website origin access control
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-
   # Certificate
   LizToffComCertificate:
     Type: AWS::CertificateManager::Certificate
