@@ -3,6 +3,24 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 const FaviconsWebpackPlugin = require("favicons-webpack-plugin");
 const { FONT_REGEX, IMAGE_REGEX, SASS_REGEX, SMALL_ICONS } = require("./webpack-utils");
 
+// "." is the home page; the rest are subpages served from identical HTML.
+const PAGES = [
+    ".",
+    "about-me",
+    "resume",
+    "contact",
+    "recommendations",
+    "editorial-and-brand-copy",
+    "other-projects",
+    "aila-emails",
+    "aila-flyers",
+    "aila-other-projects",
+    "conversational-and-relatable",
+    "vivid-and-descriptive",
+    "out-of-the-box-and-creative",
+    "elevated-and-knowledgeable",
+];
+
 module.exports = {
     mode: "development",
 
@@ -12,24 +30,7 @@ module.exports = {
         static: "./dist",
     },
     // Generate identical files for each subfile
-    entry: Object.fromEntries(
-        [
-            ".",
-            "about-me",
-            "resume",
-            "contact",
-            "recommendations",
-            "editorial-and-brand-copy",
-            "other-projects",
-            "aila-emails",
-            "aila-flyers",
-            "aila-other-projects",
-            "conversational-and-relatable",
-            "vivid-and-descriptive",
-            "out-of-the-box-and-creative",
-            "elevated-and-knowledgeable",
-        ].map((name) => [`${name}/index`, "./src/index.ts"])
-    ),
+    entry: Object.fromEntries(PAGES.map((name) => [`${name}/index`, "./src/index.ts"])),
     output: {
         publicPath: "/",
         // Only ever generate a single js file
@@ -42,10 +43,20 @@ module.exports = {
     },
 
     plugins: [
-        new HtmlWebpackPlugin({
-            template: "!!ejs-compiled-loader?!src/index.html",
-            filename: "[name].html",
-        }),
+        // One plugin per page so each page can declare its own canonical URL;
+        // the pages are otherwise identical.
+        ...PAGES.map(
+            (name) =>
+                new HtmlWebpackPlugin({
+                    template: "!!ejs-compiled-loader?!src/index.html",
+                    filename: `${name}/index.html`,
+                    chunks: [`${name}/index`],
+                    templateParameters: {
+                        canonicalUrl:
+                            name === "." ? "https://liztoff.com" : `https://liztoff.com/${name}`,
+                    },
+                })
+        ),
         new FaviconsWebpackPlugin({
             logo: "./src/images/favicon-lt.png",
             prefix: "/",

@@ -9,7 +9,7 @@ describe("head", () => {
         const tovContents = fs.readFileSync(`${__dirname}/../src/html/head.html`).toString();
         const headHtml = await ejs.render(
             tovContents,
-            { require: () => "/require/path" },
+            { require: () => "/require/path", canonicalUrl: "https://liztoff.com/about-me" },
             {
                 root: `${__dirname}/../src`,
                 client: true,
@@ -43,6 +43,13 @@ describe("head", () => {
     test("title length", () => {
         const title = findMetaValue("property", "og:title", "content");
         expect(title.length).toBeLessThan(70);
+    });
+
+    test("canonical url", () => {
+        const canonical = headXml.head.link
+            .map((link: any) => link["$"])
+            .find((linkAttr: any) => linkAttr.REL === "canonical");
+        expect(canonical.HREF).toBe("https://liztoff.com/about-me");
     });
 
     test("site name length", () => {
