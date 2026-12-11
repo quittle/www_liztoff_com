@@ -26,7 +26,7 @@ Parameters:
 
 Metadata:
   com.aws.cloudformation.Context:
-    arch: "Static site: CloudFront -> S3 website endpoint (HTTP origin leg, public-read bucket); the s3-upload Lambda syncs the built site into the bucket on deploy; API Gateway + Lambda handle the contact form; ACM certificate, Route 53 records (site, SES mail, DMARC, MTA-STS), and DNSSEC for liztoff.com"
+    arch: "Static site: CloudFront -> S3 website endpoint (HTTP origin leg, public-read bucket); the s3-upload Lambda syncs the built site into the bucket on deploy; API Gateway + Lambda handle the contact form; ACM certificate, Route 53 records (site, SES mail, DMARC, MTA-STS) for liztoff.com"
 
 Resources:
   # Bucket
@@ -479,91 +479,3 @@ Resources:
       TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
-  DnssecKmsKey:
-    Type: AWS::KMS::Key
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "KMS key signing Route 53 DNSSEC for liztoff.com"
-        mutable: change-with-constraints
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
-    Properties:
-      Tags:
-        - Key: Name
-          Value: liztoff.com
-      Description: Route 53 DNSSEC KSK for liztoff.com
-      KeySpec: ECC_NIST_P256
-      KeyUsage: SIGN_VERIFY
-      KeyPolicy:
-        Version: "2012-10-17"
-        Statement:
-          - Sid: Enable IAM User Permissions
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
-            Action: kms:*
-            Resource: "*"
-          - Sid: Allow Route 53 DNSSEC
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: "*"
-          - Sid: Allow Route 53 DNSSEC grants
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action: kms:CreateGrant
-            Resource: "*"
-            Condition:
-              Bool:
-                kms:GrantIsForAWSResource: "true"
-          - Sid: Allow Deploy Role DNSSEC
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:role/liztoff.com-deploy"
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: "*"
-  DnssecKmsKeyAlias:
-    Type: AWS::KMS::Alias
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Alias for the DNSSEC KMS key"
-        mutable: change-with-constraints
-        mutability:
-          AliasName: must-never-change
-    Properties:
-      AliasName: alias/dnssec-liztoff-com
-      TargetKeyId: !Ref DnssecKmsKey
-  DnssecKeySigningKey:
-    Type: AWS::Route53::KeySigningKey
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Route 53 key-signing key for liztoff.com DNSSEC"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-          KeyManagementServiceArn: must-never-change
-          Name: must-never-change
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
-      KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
-      Name: dnssec_ksk
-      Status: ACTIVE
-  Dnssec:
-    Type: AWS::Route53::DNSSEC
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Enables DNSSEC signing on the liztoff.com hosted zone"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-    DependsOn: DnssecKeySigningKey
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
