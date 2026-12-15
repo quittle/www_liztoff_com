@@ -1,6 +1,6 @@
-import { SES } from "aws-sdk";
+import { SESClient, SendEmailCommand, SendEmailCommandInput } from "@aws-sdk/client-ses";
 
-const sesClient = new SES();
+const sesClient = new SESClient({});
 
 async function sendEmail(args: {
     toAddress: string;
@@ -9,7 +9,7 @@ async function sendEmail(args: {
     subject: string;
     body: string;
 }): Promise<void> {
-    const params: SES.Types.SendEmailRequest = {
+    const params: SendEmailCommandInput = {
         Destination: {
             ToAddresses: [args.toAddress],
         },
@@ -24,7 +24,7 @@ async function sendEmail(args: {
         ReplyToAddresses: [args.replyToAddress],
     };
 
-    await sesClient.sendEmail(params).promise();
+    await sesClient.send(new SendEmailCommand(params));
 }
 
 export { sendEmail };
