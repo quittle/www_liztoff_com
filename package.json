@@ -30,7 +30,7 @@
         "@babel/plugin-transform-runtime": "^8.0.6",
         "@babel/preset-env": "^8.0.6",
         "@eslint/js": "^10.0.1",
-        "@types/aws-lambda": "^8.10.164",
+        "@types/aws-lambda": "^8.10.166",
         "@types/ejs": "^3.1.5",
         "@types/jest": "^30.0.0",
         "@types/node": "^26.6.3",
