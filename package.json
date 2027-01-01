@@ -25,7 +25,7 @@
     "license": "Apache-2.0",
     "devDependencies": {
         "@aws-sdk/client-ses": "^3.1191.0",
-        "@aws/cloudformation-validate": "^1.17.1",
+        "@aws/cloudformation-validate": "^1.18.0",
         "@babel/core": "^8.0.9",
         "@babel/plugin-transform-runtime": "^8.0.6",
         "@babel/preset-env": "^8.0.6",
